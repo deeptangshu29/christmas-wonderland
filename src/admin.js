@@ -23,6 +23,15 @@ const statApproved = document.getElementById('stat-approved');
 let turnstileWidgetId = null;
 let turnstileToken = '';
 
+
+function logAdminError(context, error) {
+	if (import.meta.env.DEV) {
+		console.error(context, error);
+	} else {
+		console.error(context);
+	}
+}
+
 function setStatus(message, type = '') {
 	statusElement.textContent = message;
 	statusElement.dataset.type = type;
@@ -134,9 +143,9 @@ async function verifyLoginToken(token) {
 		}
 
 		showDashboard();
-		
+
 	} catch (error) {
-		console.error('Admin authentication failed:', error);
+		logAdminError('Admin authentication failed:', error);
 
 		loadingView.hidden = true;
 		dashboardView.hidden = true;
@@ -155,7 +164,7 @@ async function logout() {
 	const { error } = await supabase.auth.signOut();
 
 	if (error) {
-		console.error('Logout failed:', error);
+		logAdminError('Logout failed:', error);
 		setDashboardStatus('Unable to log out. Please try again.', 'error');
 		return;
 	}
@@ -298,7 +307,7 @@ async function loadMessages() {
 		.order('created_at', { ascending: false });
 
 	if (error) {
-		console.error('Message loading failed:', error);
+		logAdminError('Message loading failed:', error);
 		setDashboardStatus(
 			'Unable to load messages. Check your admin authorization and RLS policies.',
 			'error'
@@ -319,7 +328,7 @@ async function updateMessage(id, updates) {
 		.eq('id', id);
 
 	if (error) {
-		console.error('Message update failed:', error);
+		logAdminError('Message update failed:', error);
 		setDashboardStatus('Unable to update this message.', 'error');
 		return;
 	}
@@ -341,7 +350,7 @@ async function deleteMessage(id) {
 		.eq('id', id);
 
 	if (error) {
-		console.error('Message deletion failed:', error);
+		logAdminError('Message deletion failed:', error);
 		setDashboardStatus('Unable to delete this message.', 'error');
 		return;
 	}
@@ -391,7 +400,7 @@ form.addEventListener('submit', async (event) => {
 
 		emailInput.value = '';
 	} catch (error) {
-		console.error('Admin login request failed:', error);
+		logAdminError('Admin login request failed:', error);
 
 		setStatus(
 			'Unable to process your request. Please try again later.',
@@ -440,7 +449,7 @@ async function initializePage() {
 	} = await supabase.auth.getSession();
 
 	if (sessionError) {
-		console.error('Session check failed:', sessionError);
+		logAdminError('Session check failed:', sessionError);
 		await supabase.auth.signOut();
 		initializeTurnstile();
 		return;
