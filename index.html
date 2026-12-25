@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Christmas Wonderland</title>
+  <meta name="theme-color" content="#050b18" />
+  <meta name="description" content="Step into a magical interactive Christmas wonderland." />
+  <style>
+    /* Critical styles: prevent flash of unstyled content */
+    html,
+    body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #050b18;
+    }
+
+    #app {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent;
+    }
+
+    .loading-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: grid;
+      place-items: center;
+      background: #050b18;
+      color: #d5b779;
+      text-align: center;
+    }
+
+    .loading-content {
+      padding: 24px;
+    }
+
+    .loading-spinner {
+      width: 42px;
+      height: 42px;
+      margin: 0 auto 30px;
+      border: 2px solid rgba(213, 183, 121, 0.2);
+      border-top-color: #d5b779;
+      border-radius: 50%;
+      animation: loading-spin 1s linear infinite;
+    }
+
+    .loading-title {
+      font: 11px sans-serif;
+      letter-spacing: 4px;
+    }
+
+    .loading-subtitle {
+      color: #aab5c4;
+      font: 12px sans-serif;
+    }
+
+    @keyframes loading-spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div id="app">
+    <!-- Loading screen -->
+    <div class="loading-screen" id="loading-screen">
+      <div class="loading-content">
+        <div class="loading-spinner"></div>
+        <p class="loading-title">CHRISTMAS WONDERLAND</p>
+        <p class="loading-subtitle">Preparing something magical...</p>
+      </div>
+    </div>
+    <!-- Cinematic intro -->
+    <div class="intro-screen" id="intro-screen">
+      <div class="intro-content">
+        <p class="intro-eyebrow">A WINTER EVENING, JUST FOR YOU</p>
+        <h2>Something magical<br />is waiting.</h2>
+        <button id="begin-experience">ENTER THE WONDERLAND</button>
+      </div>
+    </div>
+
+    <!-- Sound control -->
+    <button class="sound-toggle" id="sound-toggle" aria-label="Toggle sound">
+      SOUND: OFF
+    </button>
+
+    <!-- Guestbook trigger -->
+    <button class="guestbook-toggle" id="guestbook-toggle" aria-label="Open guestbook" aria-haspopup="dialog"
+      aria-expanded="false">
+      GUESTBOOK
+    </button>
+    
+    <!-- Guestbook modal -->
+    <section class="guestbook-overlay" id="guestbook-overlay" role="dialog" aria-modal="true"
+      aria-labelledby="guestbook-title" aria-hidden="true">
+      <div class="guestbook-panel">
+        <button class="guestbook-close" id="guestbook-close" aria-label="Close guestbook">×</button>
+    
+        <p class="intro-eyebrow">A LITTLE CORNER OF CHRISTMAS</p>
+    
+        <h2 id="guestbook-title">The Guestbook</h2>
+    
+        <p class="guestbook-subtitle">
+          Leave a little warmth behind.
+        </p>
+    
+        <form id="guestbook-form">
+          <label for="guest-name">YOUR NAME</label>
+    
+          <div class="guest-name-row">
+            <input id="guest-name" name="name" type="text" maxlength="40" placeholder="Your name" />
+    
+            <button type="button" id="random-name">
+              RANDOM
+            </button>
+          </div>
+    
+          <label for="guest-message">YOUR MESSAGE</label>
+    
+          <textarea id="guest-message" name="message" maxlength="500" rows="4" placeholder="Write your Christmas wishes..."
+            required></textarea>
+    
+          <button type="submit" id="guestbook-submit">
+            LEAVE YOUR MESSAGE
+          </button>
+    
+          <p id="guestbook-status" role="status"></p>
+        </form>
+    
+        <div class="guestbook-divider"></div>
+    
+        <h3>Messages from visitors</h3>
+    
+        <div id="guestbook-messages">
+          <p class="guestbook-empty">
+            No messages yet. Be the first to leave one.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Surprise message -->
+    <div class="surprise-message" id="surprise-message">
+      <button class="close-surprise" id="close-surprise" aria-label="Close">×</button>
+      <p class="intro-eyebrow">A LITTLE CHRISTMAS MAGIC</p>
+      <h2 id="surprise-title">Merry Christmas!</h2>
+      <p id="surprise-text">
+        May your days be warm, your nights be bright,
+        and your heart be full of wonder.
+      </p>
+    </div>
+    <footer class="footer">
+      <button id="explore">EXPLORE THE TREE</button>
+      <span>DRAG TO EXPLORE</span>
+      <span>CLICK THE ORNAMENTS</span>
+    </footer>
+  </div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+
+</html>

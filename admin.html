@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+	<meta charset="UTF-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+	<meta name="robots" content="noindex, nofollow" />
+	<meta name="referrer" content="no-referrer" />
+
+	<title>Guestbook Admin | Christmas Wonderland</title>
+
+	<link rel="stylesheet" href="/src/admin.css" />
+
+	<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" defer></script>
+</head>
+
+<body>
+	<main class="admin-container">
+
+		<section class="admin-card">
+
+			<p class="admin-eyebrow">CHRISTMAS WONDERLAND</p>
+
+			<h1>Guestbook Admin</h1>
+
+			<p class="admin-description">
+				Secure access to the guestbook management dashboard.
+			</p>
+
+			<div id="admin-request-view">
+
+				<form id="admin-request-form">
+
+					<label for="admin-email">ADMIN EMAIL</label>
+
+					<input type="email" id="admin-email" placeholder="Enter your registered email" autocomplete="email"
+						required />
+
+					<div id="turnstile-container" class="turnstile-container"></div>
+
+					<button type="submit" id="admin-request-submit" disabled>
+						REQUEST LOGIN LINK
+					</button>
+
+				</form>
+
+				<p id="admin-status" role="status"></p>
+
+			</div>
+
+			<div id="admin-loading" hidden>
+				Verifying your access...
+			</div>
+
+			<div id="admin-dashboard" hidden>
+				<header class="dashboard-header">
+					<div>
+						<p class="admin-eyebrow">CHRISTMAS WONDERLAND</p>
+						<h2>Guestbook Dashboard</h2>
+						<p class="dashboard-subtitle">Manage messages from your visitors.</p>
+					</div>
+			
+					<button type="button" id="admin-logout" class="logout-button">
+						LOG OUT
+					</button>
+				</header>
+			
+				<section class="dashboard-stats">
+					<article class="stat-card">
+						<span>Total Messages</span>
+						<strong id="stat-total">0</strong>
+					</article>
+			
+					<article class="stat-card">
+						<span>Pending Review</span>
+						<strong id="stat-pending">0</strong>
+					</article>
+			
+					<article class="stat-card">
+						<span>Published</span>
+						<strong id="stat-approved">0</strong>
+					</article>
+				</section>
+			
+				<nav class="dashboard-tabs" aria-label="Message categories">
+					<button type="button" class="dashboard-tab active" data-tab="pending">
+						Pending
+					</button>
+			
+					<button type="button" class="dashboard-tab" data-tab="published">
+						Published
+					</button>
+				</nav>
+			
+				<section id="pending-section" class="message-section">
+					<h3>Awaiting Approval</h3>
+					<div id="pending-messages" class="admin-message-list">
+						<p class="dashboard-empty">Loading messages...</p>
+					</div>
+				</section>
+			
+				<section id="published-section" class="message-section" hidden>
+					<h3>Published Messages</h3>
+					<div id="published-messages" class="admin-message-list">
+						<p class="dashboard-empty">Loading messages...</p>
+					</div>
+				</section>
+			
+				<p id="dashboard-status" role="status" aria-live="polite"></p>
+			</div>
+
+
+		</section>
+
+		<p class="admin-footer">
+			PRIVATE ADMINISTRATION PORTAL
+		</p>
+
+	</main>
+
+	<script type="module" src="/src/admin.js"></script>
+</body>
+
+</html>
