@@ -125,7 +125,16 @@ async function verifyLoginToken(token) {
 			throw new Error('Supabase session could not be established.');
 		}
 
+		const { data: isAdmin, error: adminError } =
+			await supabase.rpc('is_guestbook_admin');
+
+		if (adminError || isAdmin !== true) {
+			await supabase.auth.signOut();
+			throw new Error('Admin authorization failed.');
+		}
+
 		showDashboard();
+		
 	} catch (error) {
 		console.error('Admin authentication failed:', error);
 
@@ -415,7 +424,6 @@ async function initializePage() {
 	const loginToken = url.searchParams.get('token');
 
 	if (loginToken) {
-		// Remove the sensitive custom token from the visible URL.
 		window.history.replaceState(
 			{},
 			document.title,
@@ -426,12 +434,30 @@ async function initializePage() {
 		return;
 	}
 
-	// Restore an existing authenticated session if available.
-	const { data: { session } } = await supabase.auth.getSession();
+	const {
+		data: { session },
+		error: sessionError
+	} = await supabase.auth.getSession();
+
+	if (sessionError) {
+		console.error('Session check failed:', sessionError);
+		await supabase.auth.signOut();
+		initializeTurnstile();
+		return;
+	}
 
 	if (session) {
-		showDashboard();
-		return;
+		const { data: isAdmin, error: adminError } =
+			await supabase.rpc('is_guestbook_admin');
+
+		if (!adminError && isAdmin === true) {
+			showDashboard();
+			return;
+		}
+
+		console.warn('Existing session does not belong to an admin.');
+
+		await supabase.auth.signOut();
 	}
 
 	initializeTurnstile();
