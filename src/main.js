@@ -117,6 +117,11 @@ async function prepareExperience() {
       console.warn('Shader preparation encountered an issue.');
     }
   } finally {
+    await musicPreparation;
+
+    // Attempt background music as soon as the tree is ready.
+    await attemptAutoPlay();
+
     loadingScreen.classList.add('hidden');
   }
 }
@@ -144,26 +149,36 @@ gsap.fromTo(
 );
 
 
+
+// --------------------------------------------------
+// 3. SOUND ENGINE
+// --------------------------------------------------
+
+
 // --------------------------------------------------
 // 3. SOUND ENGINE
 // --------------------------------------------------
 
 let audioContext = null;
-let soundEnabled = false;
+let soundEnabled = true;
 let lastTrackIndex = -1;
 
 let musicTracks = [];
 let musicTracksPromise = null;
+let musicStarted = false;
 
-// Single audio player prevents overlapping songs.
 const musicPlayer = new Audio();
 musicPlayer.volume = 0.4;
 musicPlayer.preload = 'auto';
 
+soundButton.textContent = 'SOUND: ON';
+
 async function loadMusicTracks() {
   if (!musicTracksPromise) {
     musicTracksPromise = (async () => {
-      const response = await fetch(`${import.meta.env.BASE_URL}music/tracks.json`);
+      const response = await fetch(
+        `${import.meta.env.BASE_URL}music/tracks.json`
+      );
 
       if (!response.ok) {
         throw new Error(`Music track list request failed: ${response.status}`);
@@ -171,7 +186,10 @@ async function loadMusicTracks() {
 
       const tracks = await response.json();
 
-      if (!Array.isArray(tracks) || !tracks.every((track) => typeof track === 'string')) {
+      if (
+        !Array.isArray(tracks) ||
+        !tracks.every((track) => typeof track === 'string')
+      ) {
         throw new Error('Music track list has an invalid format.');
       }
 
@@ -180,7 +198,8 @@ async function loadMusicTracks() {
       }
 
       musicTracks = tracks.map(
-        (track) => `${import.meta.env.BASE_URL}music/${encodeURIComponent(track)}`
+        (track) =>
+          `${import.meta.env.BASE_URL}music/${encodeURIComponent(track)}`
       );
     })().catch((error) => {
       musicTracksPromise = null;
@@ -191,67 +210,108 @@ async function loadMusicTracks() {
   await musicTracksPromise;
 }
 
-
 function selectRandomTrack() {
   if (musicTracks.length === 0) {
     throw new Error('No music tracks available.');
   }
 
-  let nextIndex;
+  const availableIndices = musicTracks
+    .map((_, index) => index)
+    .filter((index) => index !== lastTrackIndex);
 
-  if (musicTracks.length === 1) {
-    nextIndex = 0;
-  } else {
-    const availableIndices = musicTracks
-      .map((_, index) => index)
-      .filter((index) => index !== lastTrackIndex);
-
-    nextIndex = availableIndices[
-      Math.floor(Math.random() * availableIndices.length)
-    ];
-  }
+  const nextIndex = availableIndices.length
+    ? availableIndices[Math.floor(Math.random() * availableIndices.length)]
+    : 0;
 
   lastTrackIndex = nextIndex;
   musicPlayer.src = musicTracks[nextIndex];
   musicPlayer.load();
 }
 
-async function playRandomTrack() {
-  if (!soundEnabled) return;
+// Prepare the playlist before the experience starts.
+const musicPreparation = loadMusicTracks()
+  .then(() => {
+    selectRandomTrack();
+  })
+  .catch((error) => {
+    logAppError('Could not prepare music playlist.', error);
+  });
+
+// Attempt autoplay as soon as the tree and playlist are ready.
+async function attemptAutoPlay() {
+  if (!soundEnabled || !musicPlayer.src || musicStarted) return;
 
   try {
-    await loadMusicTracks();
+    await musicPlayer.play();
+    musicStarted = true;
+  } catch (error) {
+    // Autoplay may be blocked until the visitor interacts.
+    if (error.name !== 'NotAllowedError') {
+      logAppError('Automatic music playback failed.', error);
+    }
+  }
+}
 
+async function startSound() {
+  if (!soundEnabled) return;
+
+  if (musicPlayer.paused) {
+    try {
+      if (!musicPlayer.src) return;
+
+      if (!audioContext) {
+        audioContext = new window.AudioContext();
+      }
+
+      const playbackPromise = musicPlayer.play();
+      const resumePromise = audioContext.resume();
+
+      await Promise.all([playbackPromise, resumePromise]);
+
+      musicStarted = true;
+    } catch (error) {
+      logAppError('Could not start music playback.', error);
+    }
+  } else if (audioContext && audioContext.state === 'suspended') {
+    await audioContext.resume();
+  }
+}
+
+function stopSound() {
+  soundEnabled = false;
+  musicStarted = false;
+
+  musicPlayer.pause();
+
+  if (audioContext) {
+    audioContext.suspend();
+  }
+
+  soundButton.textContent = 'SOUND: OFF';
+}
+
+function playRandomTrack() {
+  if (!soundEnabled || musicTracks.length === 0) return;
+
+  try {
     musicPlayer.pause();
     musicPlayer.currentTime = 0;
 
+    musicStarted = false;
     selectRandomTrack();
 
-    await playCurrentTrack();
+    startSound();
   } catch (error) {
     logAppError('Could not change music.', error);
   }
 }
 
-
-async function playCurrentTrack() {
-  if (!soundEnabled) return;
-
-  try {
-    await musicPlayer.play();
-  } catch (error) {
-    logAppError('Music playback failed.', error);
-  }
-}
-
-// Automatically play another track when the current one finishes.
 musicPlayer.addEventListener('ended', () => {
   if (soundEnabled) {
     playRandomTrack();
   }
 });
 
-// Keep existing interaction sound effects.
 function playBell(frequency, duration = 0.5) {
   if (!audioContext || !soundEnabled) return;
 
@@ -277,52 +337,34 @@ function playBell(frequency, duration = 0.5) {
   oscillator.stop(now + duration);
 }
 
-async function startSound() {
-  if (soundEnabled) return;
+// Retry playback on the first genuine visitor interaction.
+function handleFirstInteraction(event) {
+  if (!soundEnabled) return;
 
-  soundEnabled = true;
-  soundButton.textContent = 'SOUND: ON';
-
-  try {
-    if (!audioContext) {
-      audioContext = new window.AudioContext();
-    }
-
-    await audioContext.resume();
-
-    if (!musicPlayer.src) {
-      await loadMusicTracks();
-      selectRandomTrack();
-    }
-
-    await playCurrentTrack();
-  } catch (error) {
-    logAppError('Could not start music playback.', error);
-  }
-}
-
-function stopSound() {
-  soundEnabled = false;
-
-  musicPlayer.pause();
-
-  if (audioContext) {
-    audioContext.suspend();
+  if (
+    event.target.closest?.('#sound-toggle, #change-music')
+  ) {
+    return;
   }
 
-  soundButton.textContent = 'SOUND: OFF';
+  startSound();
+
+  document.removeEventListener('pointerdown', handleFirstInteraction);
+  document.removeEventListener('keydown', handleFirstInteraction);
 }
 
-// Toggle music without restarting or overlapping tracks.
+document.addEventListener('pointerdown', handleFirstInteraction);
+document.addEventListener('keydown', handleFirstInteraction);
+
 soundButton.addEventListener('click', () => {
   if (soundEnabled) {
     stopSound();
   } else {
+    soundEnabled = true;
+    soundButton.textContent = 'SOUND: ON';
     startSound();
   }
 });
-
-
 
 let changingMusic = false;
 
@@ -333,22 +375,25 @@ changeMusicButton.addEventListener('click', async () => {
 
   try {
     if (!soundEnabled) {
+      soundEnabled = true;
+      soundButton.textContent = 'SOUND: ON';
+    }
+
+    if (!musicStarted) {
       await startSound();
     } else {
-      await playRandomTrack();
+      playRandomTrack();
     }
   } finally {
     changingMusic = false;
   }
 });
 
-
-
 // --------------------------------------------------
 // 4. ENTER THE EXPERIENCE
 // --------------------------------------------------
 
-beginButton.addEventListener('click', () => {
+beginButton.addEventListener('click', (event) => {
   if (experienceStarted) return;
 
   experienceStarted = true;
@@ -357,9 +402,6 @@ beginButton.addEventListener('click', () => {
     autoStartTimer = null;
   }
   beginButton.textContent = 'ENTERING...';
-
-  // Browsers may require user interaction before allowing audio playback.
-  startSound();
 
   // Reveal the 3D scene
   gsap.to(introScreen, {
