@@ -98,7 +98,10 @@ function startAutoStartCountdown() {
     if (secondsRemaining === 0) {
       window.clearInterval(autoStartTimer);
       autoStartTimer = null;
+
+      attemptAutoPlay();
       beginButton.click();
+
       return;
     }
 
@@ -118,9 +121,6 @@ async function prepareExperience() {
     }
   } finally {
     await musicPreparation;
-
-    // Attempt background music as soon as the tree is ready.
-    await attemptAutoPlay();
 
     loadingScreen.classList.add('hidden');
   }
@@ -244,15 +244,20 @@ async function attemptAutoPlay() {
   try {
     await musicPlayer.play();
     musicStarted = true;
+    soundButton.textContent = 'SOUND: ON';
   } catch (error) {
-    // Autoplay may be blocked until the visitor interacts.
-    if (error.name !== 'NotAllowedError') {
+    if (error.name === 'NotAllowedError') {
+      soundButton.textContent = 'CLICK FOR SOUND';
+    } else {
       logAppError('Automatic music playback failed.', error);
     }
   }
 }
 
 async function startSound() {
+  musicStarted = true;
+  soundButton.textContent = 'SOUND: ON';
+
   if (!soundEnabled) return;
 
   if (musicPlayer.paused) {
@@ -357,7 +362,7 @@ document.addEventListener('pointerdown', handleFirstInteraction);
 document.addEventListener('keydown', handleFirstInteraction);
 
 soundButton.addEventListener('click', () => {
-  if (soundEnabled) {
+  if (soundEnabled && musicStarted) {
     stopSound();
   } else {
     soundEnabled = true;
@@ -402,6 +407,10 @@ beginButton.addEventListener('click', (event) => {
     autoStartTimer = null;
   }
   beginButton.textContent = 'ENTERING...';
+
+  if (event.isTrusted && soundEnabled && !musicStarted) {
+    startSound();
+  }
 
   // Reveal the 3D scene
   gsap.to(introScreen, {
