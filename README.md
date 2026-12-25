@@ -2,10 +2,6 @@
 
 An interactive Christmas experience built as a small festive web project. Explore a cinematic winter scene, interact with the Christmas tree and its ornaments, enjoy the music controls, discover surprises, and leave a message in the guestbook.
 
-**Live experience:** [Christmas Wonderland](https://christmas-wonderland.vercel.app)
-
-> If your Vercel project uses a different production domain, replace the link above with the correct URL.
-
 ## Features
 
 - Interactive 3D Christmas experience.
