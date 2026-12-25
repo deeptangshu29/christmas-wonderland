@@ -90,10 +90,16 @@
       </div>
     </div>
 
-    <!-- Sound control -->
-    <button class="sound-toggle" id="sound-toggle" aria-label="Toggle sound">
-      SOUND: OFF
-    </button>
+    <!-- Music controls -->
+    <div class="music-controls">
+      <button class="sound-toggle" id="sound-toggle" aria-label="Toggle sound">
+        SOUND: OFF
+      </button>
+    
+      <button type="button" class="change-music" id="change-music" aria-label="Change music">
+        CHANGE MUSIC
+      </button>
+    </div>
 
     <!-- Guestbook trigger -->
     <button class="guestbook-toggle" id="guestbook-toggle" aria-label="Open guestbook" aria-haspopup="dialog"
@@ -128,8 +134,10 @@
     
           <label for="guest-message">YOUR MESSAGE</label>
     
-          <textarea id="guest-message" name="message" maxlength="500" rows="4" placeholder="Write your Christmas wishes..."
-            required></textarea>
+          <textarea id="guest-message" name="message" maxlength="150" minlength="5" rows="4"
+            placeholder="Write your Christmas wishes..." required></textarea>
+          
+          <p id="guest-message-count">0 / 150 characters</p>
     
           <button type="submit" id="guestbook-submit">
             LEAVE YOUR MESSAGE

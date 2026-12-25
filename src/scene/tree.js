@@ -221,7 +221,7 @@ export function createTree(scene) {
 	const innerRadius = 0.21;
 
 	for (let i = 0; i < 10; i++) {
-		const angle = -Math.PI / 2 + i * Math.PI / 5;
+		const angle = Math.PI / 2 + i * Math.PI / 5;
 		const radius = i % 2 === 0 ? outerRadius : innerRadius;
 
 		const x = Math.cos(angle) * radius;

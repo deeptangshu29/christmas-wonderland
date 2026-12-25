@@ -14,11 +14,27 @@ import { createEnvironment } from './scene/environment.js';
 import { createParticleEffects } from './scene/particles.js';
 import { createAmbientParticles } from './scene/ambientParticles.js';
 
+function logAppError(context, error) {
+  if (import.meta.env.DEV && error !== undefined) {
+    console.error(context, error);
+  } else {
+    console.error(context);
+  }
+}
+
 // --------------------------------------------------
 // 1. INITIALIZE SCENE
 // --------------------------------------------------
 
 const { scene, camera, renderer, controls } = createScene();
+const changeMusicButton = document.getElementById('change-music');
+const messageInput = document.getElementById('guest-message');
+const messageCount = document.getElementById('guest-message-count');
+
+messageInput.addEventListener('input', () => {
+  const count = messageInput.value.length;
+  messageCount.textContent = `${count} / 150 characters`;
+});
 
 const {
   presents,
@@ -62,6 +78,7 @@ const introScreen = document.getElementById('intro-screen');
 const loadingScreen = document.getElementById('loading-screen');
 const introContent = document.querySelector('.intro-content');
 const beginButton = document.getElementById('begin-experience');
+const beginButtonLabel = beginButton.textContent.trim();
 
 const soundButton = document.getElementById('sound-toggle');
 
@@ -69,19 +86,46 @@ const surpriseMessage = document.getElementById('surprise-message');
 const closeSurprise = document.getElementById('close-surprise');
 
 let experienceStarted = false;
+let autoStartTimer = null;
+
+function startAutoStartCountdown() {
+  let secondsRemaining = 5;
+  beginButton.textContent = `${beginButtonLabel} (${secondsRemaining})`;
+
+  autoStartTimer = window.setInterval(() => {
+    secondsRemaining -= 1;
+
+    if (secondsRemaining === 0) {
+      window.clearInterval(autoStartTimer);
+      autoStartTimer = null;
+      beginButton.click();
+      return;
+    }
+
+    beginButton.textContent = `${beginButtonLabel} (${secondsRemaining})`;
+  }, 1000);
+}
 
 // Prepare shaders before showing the intro
 async function prepareExperience() {
   try {
     await renderer.compileAsync(scene, camera);
   } catch (error) {
-    console.warn('Shader preparation encountered an issue:', error);
+    if (import.meta.env.DEV) {
+      console.warn('Shader preparation encountered an issue:', error);
+    } else {
+      console.warn('Shader preparation encountered an issue.');
+    }
   } finally {
     loadingScreen.classList.add('hidden');
   }
 }
 
-prepareExperience();
+prepareExperience().then(() => {
+  if (!experienceStarted) {
+    startAutoStartCountdown();
+  }
+});
 
 // Animate intro text when the page loads
 gsap.fromTo(
@@ -99,14 +143,115 @@ gsap.fromTo(
   }
 );
 
+
 // --------------------------------------------------
 // 3. SOUND ENGINE
 // --------------------------------------------------
 
 let audioContext = null;
 let soundEnabled = false;
-let soundTimer = null;
+let lastTrackIndex = -1;
 
+let musicTracks = [];
+let musicTracksPromise = null;
+
+// Single audio player prevents overlapping songs.
+const musicPlayer = new Audio();
+musicPlayer.volume = 0.4;
+musicPlayer.preload = 'auto';
+
+async function loadMusicTracks() {
+  if (!musicTracksPromise) {
+    musicTracksPromise = (async () => {
+      const response = await fetch(`${import.meta.env.BASE_URL}music/tracks.json`);
+
+      if (!response.ok) {
+        throw new Error(`Music track list request failed: ${response.status}`);
+      }
+
+      const tracks = await response.json();
+
+      if (!Array.isArray(tracks) || !tracks.every((track) => typeof track === 'string')) {
+        throw new Error('Music track list has an invalid format.');
+      }
+
+      if (tracks.length === 0) {
+        throw new Error('No audio tracks were found in public/music.');
+      }
+
+      musicTracks = tracks.map(
+        (track) => `${import.meta.env.BASE_URL}music/${encodeURIComponent(track)}`
+      );
+    })().catch((error) => {
+      musicTracksPromise = null;
+      throw error;
+    });
+  }
+
+  await musicTracksPromise;
+}
+
+
+function selectRandomTrack() {
+  if (musicTracks.length === 0) {
+    throw new Error('No music tracks available.');
+  }
+
+  let nextIndex;
+
+  if (musicTracks.length === 1) {
+    nextIndex = 0;
+  } else {
+    const availableIndices = musicTracks
+      .map((_, index) => index)
+      .filter((index) => index !== lastTrackIndex);
+
+    nextIndex = availableIndices[
+      Math.floor(Math.random() * availableIndices.length)
+    ];
+  }
+
+  lastTrackIndex = nextIndex;
+  musicPlayer.src = musicTracks[nextIndex];
+  musicPlayer.load();
+}
+
+async function playRandomTrack() {
+  if (!soundEnabled) return;
+
+  try {
+    await loadMusicTracks();
+
+    musicPlayer.pause();
+    musicPlayer.currentTime = 0;
+
+    selectRandomTrack();
+
+    await playCurrentTrack();
+  } catch (error) {
+    logAppError('Could not change music.', error);
+  }
+}
+
+
+async function playCurrentTrack() {
+  if (!soundEnabled) return;
+
+  try {
+    await musicPlayer.play();
+  } catch (error) {
+    logAppError('Music playback failed.', error);
+  }
+}
+
+// Automatically play another track when the current one finishes.
+musicPlayer.addEventListener('ended', () => {
+  if (soundEnabled) {
+    playRandomTrack();
+  }
+});
+
+// Keep existing interaction sound effects.
 function playBell(frequency, duration = 0.5) {
   if (!audioContext || !soundEnabled) return;
 
@@ -116,57 +261,59 @@ function playBell(frequency, duration = 0.5) {
   oscillator.type = 'sine';
   oscillator.frequency.value = frequency;
 
-  gain.gain.setValueAtTime(0.0001, audioContext.currentTime);
-  gain.gain.exponentialRampToValueAtTime(
-    0.12,
-    audioContext.currentTime + 0.03
-  );
+  const now = audioContext.currentTime;
+
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.exponentialRampToValueAtTime(0.06, now + 0.03);
   gain.gain.exponentialRampToValueAtTime(
     0.0001,
-    audioContext.currentTime + duration
+    now + duration
   );
 
   oscillator.connect(gain);
   gain.connect(audioContext.destination);
 
-  oscillator.start();
-  oscillator.stop(audioContext.currentTime + duration);
+  oscillator.start(now);
+  oscillator.stop(now + duration);
 }
 
-// A gentle repeating Christmas-inspired melody
-const melody = [
-  659.25, 783.99, 880, 783.99,
-  659.25, 587.33, 523.25, 587.33
-];
-
-let melodyIndex = 0;
-
-function startSound() {
-  if (!audioContext) {
-    audioContext = new window.AudioContext();
-  }
-
-  audioContext.resume();
+async function startSound() {
+  if (soundEnabled) return;
 
   soundEnabled = true;
   soundButton.textContent = 'SOUND: ON';
 
-  soundTimer = window.setInterval(() => {
-    playBell(melody[melodyIndex]);
-    melodyIndex = (melodyIndex + 1) % melody.length;
-  }, 650);
+  try {
+    if (!audioContext) {
+      audioContext = new window.AudioContext();
+    }
+
+    await audioContext.resume();
+
+    if (!musicPlayer.src) {
+      await loadMusicTracks();
+      selectRandomTrack();
+    }
+
+    await playCurrentTrack();
+  } catch (error) {
+    logAppError('Could not start music playback.', error);
+  }
 }
 
 function stopSound() {
   soundEnabled = false;
-  soundButton.textContent = 'SOUND: OFF';
 
-  if (soundTimer) {
-    clearInterval(soundTimer);
-    soundTimer = null;
+  musicPlayer.pause();
+
+  if (audioContext) {
+    audioContext.suspend();
   }
+
+  soundButton.textContent = 'SOUND: OFF';
 }
 
+// Toggle music without restarting or overlapping tracks.
 soundButton.addEventListener('click', () => {
   if (soundEnabled) {
     stopSound();
@@ -174,6 +321,28 @@ soundButton.addEventListener('click', () => {
     startSound();
   }
 });
+
+
+
+let changingMusic = false;
+
+changeMusicButton.addEventListener('click', async () => {
+  if (changingMusic) return;
+
+  changingMusic = true;
+
+  try {
+    if (!soundEnabled) {
+      await startSound();
+    } else {
+      await playRandomTrack();
+    }
+  } finally {
+    changingMusic = false;
+  }
+});
+
+
 
 // --------------------------------------------------
 // 4. ENTER THE EXPERIENCE
@@ -183,8 +352,13 @@ beginButton.addEventListener('click', () => {
   if (experienceStarted) return;
 
   experienceStarted = true;
+  if (autoStartTimer !== null) {
+    window.clearInterval(autoStartTimer);
+    autoStartTimer = null;
+  }
+  beginButton.textContent = 'ENTERING...';
 
-  // Start sound after explicit user interaction
+  // Browsers may require user interaction before allowing audio playback.
   startSound();
 
   // Reveal the 3D scene
@@ -680,7 +854,7 @@ guestbookOverlay?.addEventListener('click', (event) => {
     !messagesContainer ||
     !status
   ) {
-    console.error('Guestbook elements could not be found.');
+    logAppError('Guestbook elements could not be found.');
     return;
   }
 
@@ -741,8 +915,15 @@ guestbookOverlay?.addEventListener('click', (event) => {
     });
   }
 
+  let latestLoadRequest = 0;
+  let initialLoad = true;
+
   async function loadMessages() {
-    messagesContainer.textContent = 'Loading messages...';
+    const requestId = ++latestLoadRequest;
+
+    if (initialLoad) {
+      messagesContainer.textContent = 'Loading messages...';
+    }
 
     const { data, error } = await supabase
       .from('guestbook_messages')
@@ -750,13 +931,22 @@ guestbookOverlay?.addEventListener('click', (event) => {
       .eq('approved', true)
       .order('created_at', { ascending: false });
 
+    // Ignore outdated requests
+    if (requestId !== latestLoadRequest) return;
+
     if (error) {
-      console.error('Guestbook loading error:', error);
-      messagesContainer.textContent = 'Could not load messages. Please try again later.';
+      logAppError('Guestbook loading error:', error);
+
+      if (initialLoad) {
+        messagesContainer.textContent =
+          'Could not load messages. Please try again later.';
+      }
+
       return;
     }
 
     renderMessages(data || []);
+    initialLoad = false;
   }
 
   randomNameButton.addEventListener('click', () => {
@@ -774,8 +964,8 @@ guestbookOverlay?.addEventListener('click', (event) => {
       return;
     }
 
-    if (messageText.length > 500) {
-      status.textContent = 'Your message is too long.';
+    if (messageText.length < 5 || messageText.length > 150) {
+      status.textContent = 'Your message must be between 5 and 150 characters.';
       return;
     }
 
@@ -800,17 +990,52 @@ guestbookOverlay?.addEventListener('click', (event) => {
     }
 
     if (error) {
-      console.error('Guestbook submission error:', error);
+      logAppError('Guestbook submission error:', error);
       status.textContent = 'Could not submit your message. Please try again.';
       return;
     }
 
     nameInput.value = name;
     messageInput.value = '';
+    messageCount.textContent = '0 / 150 characters';
     status.textContent = 'Your message has been submitted for approval!';
 
     await loadMessages();
   });
 
+  // Initial message load
   loadMessages();
+
+  // Fallback refresh in case a Realtime event is missed
+  const guestbookRefreshInterval = setInterval(() => {
+    if (!document.hidden) {
+      loadMessages();
+    }
+  }, 10000);
+
+  // Listen for database changes in real time
+  const guestbookChannel = supabase
+    .channel('guestbook-live')
+    .on(
+      'postgres_changes',
+      {
+        event: '*',
+        schema: 'public',
+        table: 'guestbook_messages'
+      },
+      () => {
+        loadMessages();
+      }
+    )
+    .subscribe((_status, error) => {
+      if (error) {
+        logAppError('Guestbook Realtime error:', error);
+      }
+
+    });
+
+  // Clean up subscription when leaving the page
+  window.addEventListener('beforeunload', () => {
+    supabase.removeChannel(guestbookChannel);
+  });
 })();
